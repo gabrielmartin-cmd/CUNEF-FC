@@ -67,6 +67,33 @@ Para cada afirmación hay que añadir evidencia (captura recortada o enlace a la
 
 **Qué hacemos después:** reescribir el prompt siguiendo los 5 criterios (iteración 1, abajo).
 
-### Iteración 1 — prompt rediseñado
+### Iteración 1 — prompt rediseñado (Claude Code, sesión 1)
 
-_(pendiente de enviar; ver el texto en la conversación de la sesión 1)_
+**Prompt:** el prompt rediseñado con los 5 bloques [ROL Y CONTEXTO] [INPUT REAL] [RESTRICCIONES] [QUÉ NO HACER]
+[FORMATO DE SALIDA] (texto completo en la conversación de la sesión 1 → copiarlo aquí en el informe).
+Pegamos como input real las tablas de recursos del README, las reglas de borrado y el contrato de `/stats`.
+
+**Qué devolvió (Paso A1, la parte SQL):** `migrations/001_init.sql`, `migrations/002_add_users.sql`, `seed.sql`.
+El resto (`connection.js`, `migrate.js`, modelos) se hace en A2/A3.
+
+**Problemas de diseño que aparecieron al generarlo (y la decisión tomada):**
+1. Las reglas que dependen de "hoy" (`dob` en el pasado, `creationDate` no futura) no pueden ir en un `CHECK`:
+   SQLite prohíbe `date('now')` en un CHECK. → Se quedan solo en los validadores; en la BD van los rangos fijos.
+2. El prompt pedía `users` en su propia migración, pero `news.author_id` y `training_sessions.created_by` apuntan a
+   `users`. → La 002 las añade con `ALTER TABLE ... ADD COLUMN`. SQLite exige que esa columna admita NULL, así que
+   no puede ser `NOT NULL`; elegimos `ON DELETE SET NULL` (la noticia sobrevive si se borra la cuenta) y el
+   controlador garantiza el autor a partir del token.
+3. `users.player_id`: `SET NULL` rompería el CHECK "rol player ⇒ tiene ficha". → `RESTRICT` (la API dará 409).
+4. Quitamos `teams.name UNIQUE` de futuro-bd (ningún validador lo comprueba → sería una regla inventada que daría 500).
+   Mantenemos `UNIQUE(team_id, shirt_number)` por decisión del equipo (se traducirá a 409 en A3).
+5. `seed.js` usaba fechas relativas a hoy con JavaScript. → En SQL: `date('now','localtime','+5 days') || 'T16:00'`.
+   Las 90 asistencias (bucles `for`) → `INSERT ... SELECT ... CROSS JOIN` con `CASE`.
+
+**Cómo lo verificamos:** script que crea la BD en memoria, aplica 001 → 002 → seed y prueba la checklist del lab:
+- filas por tabla (7 equipos, 18 jugadores, 4 usuarios, 17 partidos, 16 convocados, 5 sesiones, 90 asistencias, 6 noticias);
+- `PRAGMA foreign_key_check` vacío;
+- 14 inserciones inválidas rechazadas (CHECK, UNIQUE, FK) y 6 pruebas de `ON DELETE` (RESTRICT, CASCADE, SET NULL)
+  y de AUTOINCREMENT → **20/20 OK**.
+- Hallazgo para A3: un borrado bloqueado por `RESTRICT` llega como `SQLITE_CONSTRAINT_TRIGGER`, no como
+  `SQLITE_CONSTRAINT_FOREIGNKEY`: hay que tenerlo en cuenta al traducir errores de la BD a 409.
+- **Evidencia:** _(captura de la salida del script de verificación)_
