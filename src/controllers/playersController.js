@@ -130,4 +130,5 @@ function deletePlayer(req, res) {
     res.status(204).end();
 }
 
-module.exports = { listPlayers, getStats, getPlayer, createPlayer, replacePlayer, deletePlayer };
+// [P2 · Parte C] SORTS también se exporta: /api/options lo usa para llenar el <select> de ordenación.
+module.exports = { listPlayers, getStats, getPlayer, createPlayer, replacePlayer, deletePlayer, SORTS };

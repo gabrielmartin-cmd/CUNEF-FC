@@ -184,3 +184,39 @@ signup siempre fan aunque pida admin, email repetido con otras mayúsculas → 4
 cuenta nueva, `/me` 200/401, token falsificado → 401, fan → 403, `/api/users` → 404). Arranque con secreto inseguro
 → error claro. En la BD solo hay hashes `$2a$10$…`.
 - **Evidencia:** _(captura del Runner de Postman con las peticiones 12–15 en verde y del error al arrancar sin JWT_SECRET)_
+
+---
+
+## Parte C — React
+
+### Paso C1 — base de la app (Claude Code, sesión 1)
+
+**Qué se hizo:**
+- `npm create vite@latest client -- --template react` (el comando del enunciado) + `react-router-dom` para las páginas.
+  Se borraron los archivos de ejemplo de la plantilla; `Styles.css` y el logo se copiaron de `public/` sin cambios
+  (solo se añadieron al final 3 reglas `[P2]` para el estado de sesión en la cabecera).
+- `vite.config.js` con el proxy `/api` → `http://localhost:3000` (el del enunciado).
+- `src/api.js`: el ÚNICO `fetch`. Versión React de `public/js/api.js`: token en `localStorage`, `response.ok`, `ApiError` con
+  los errores por campo; si llega un 401 con token, lanza un evento para cerrar la sesión en toda la app.
+- `context/AuthContext.jsx` (`useContext`): `user`, `login()`, `signup()`, `logout()`, `hasRole()`. Al abrir la página
+  recupera la sesión con `GET /api/auth/me` (endpoint creado en la Parte B precisamente para esto).
+- Componentes: `Layout` (cabecera + `<Outlet />` + pie), `Header` (con `NavLink`, que pone `aria-current="page"`, el mismo
+  atributo que ya usaba el CSS), `Footer`, `PageHero` (props), `Status` (carga / error / vacío). Páginas en esqueleto.
+- **Hook nuevo (para la Parte D): `useFetch`**, un hook propio que sustituye a `loadList()` de `ui.js`: `{ data, loading, error, reload }`,
+  se recarga al cambiar la URL e ignora respuestas desordenadas.
+- Backend: `GET /api/options` con las listas cerradas (posiciones, tipos de entrenamiento, estados…) sacadas de las
+  MISMAS constantes de los validadores. Así se cumple "every `<select>` from the API" y el formulario no puede ofrecer
+  un valor que el servidor rechace. Test: cada opción de ordenación se prueba contra `/api/players` (47/47).
+
+**Lo que señaló el linter (oxlint) y cómo se corrigió:**
+1. `set-state-in-effect` en `useFetch`: la primera versión hacía `setLoading(true)` al empezar el efecto, lo que provoca
+   un render extra. → `loading` ya no se guarda en el estado: se deduce comparando la petición actual con la del último
+   resultado. Efecto secundario bueno: mientras carga, la lista anterior sigue visible (no "parpadea" al escribir en el buscador).
+2. `only-export-components` en `AuthContext.jsx`: Fast Refresh no funciona si un `.jsx` exporta algo que no es un componente.
+   → `createContext` pasa a `authContextObject.js`.
+
+**Verificación:** `lint` sin avisos, `build` correcto. Prueba de integración: Vite → proxy → Express → SQLite
+(página servida, `/squad` resuelto por React Router, `/api/options` y login + `/api/auth/me` a través del proxy).
+Como el puerto 3000 seguía ocupado por el servidor antiguo de la P1, la prueba se hizo con Express en 3999 y una
+configuración temporal de Vite.
+- **Evidencia:** _(captura de http://localhost:5173 con la cabecera "Signed in as …" tras el login, en el paso C2)_

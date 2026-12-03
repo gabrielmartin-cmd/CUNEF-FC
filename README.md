@@ -11,7 +11,15 @@ Requires Node 20.6+ (por `--env-file`). Nothing else: SQLite viene dentro de `be
     npm install
     copy .env.example .env      (PowerShell: Copy-Item .env.example .env) y cambia JWT_SECRET
     npm run db:reset            crea app.db con migrations/ + seed.sql
-    npm start                   -> open http://localhost:3000
+    npm start                   -> la API en http://localhost:3000
+
+Front end en React (Parte C), en **otra terminal**, con la API encendida:
+
+    npm run client:install      instala las dependencias de client/ (solo la primera vez)
+    npm run client:dev          -> open http://localhost:5173
+
+Vite reenvía las peticiones `/api/...` a Express (proxy en `client/vite.config.js`), así que el navegador
+solo ve un origen y no hace falta CORS.
 
 Otros scripts: `npm run db:migrate` (aplica solo las migraciones pendientes, sin borrar datos),
 `npm test` (prueba de humo de toda la API sobre una BD en memoria) y `npm run dev` (reinicia el servidor al guardar).
@@ -132,6 +140,7 @@ Filtros y endpoints extra:
 | POST | /api/auth/login | | 200 `{ token, user }` | 400, 401 |
 | POST | /api/auth/signup | | 201 `{ token, user }` | 400, 409 |
 | GET | /api/auth/me | (token) | 200 `{ user }` | 401 |
+| GET | /api/options | | 200 (las listas cerradas para los `<select>`) | |
 | * | anything else | | | 404 (JSON) |
 
 Formato de los errores:

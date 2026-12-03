@@ -6,6 +6,7 @@
     "scripts.dev: igual que start pero con node --watch, que reinicia el servidor al guardar un archivo. [P2] Ahora los datos están en la BD y ya NO se pierden al reiniciar.",
     "[P2] scripts.db:migrate: aplica las migraciones de migrations/ que aún no estén aplicadas (no borra datos).",
     "[P2] scripts.db:reset: borra la BD y la crea de cero con TODAS las migraciones + seed.sql. Es lo que hay que ejecutar tras clonar el repo.",
+    "[P2 · Parte C] scripts.client:*: la app React vive en client/ con su propio package.json. --prefix client ejecuta npm DENTRO de esa carpeta: client:install instala sus dependencias, client:dev arranca Vite en http://localhost:5173 (necesita Express encendido con npm start en otra terminal) y client:build genera client/dist.",
     "scripts.test: \"npm test\" ejecuta scripts/smoke-test.js, que arranca la app en un puerto libre y lanza peticiones reales a la API.",
     "type: \"commonjs\" indica que usamos require/module.exports (no import/export).",
     "dependencies: express (servidor), bcryptjs (hash de contraseñas), jsonwebtoken (tokens JWT de sesión) y [P2] better-sqlite3 (base de datos SQLite)."
@@ -19,6 +20,9 @@
     "dev": "node --env-file=.env --watch src/server.js",
     "db:migrate": "node --env-file=.env src/db/migrate.js",
     "db:reset": "node --env-file=.env src/db/migrate.js --reset",
+    "client:install": "npm --prefix client install",
+    "client:dev": "npm --prefix client run dev",
+    "client:build": "npm --prefix client run build",
     "test": "node scripts/smoke-test.js"
   },
   "repository": {

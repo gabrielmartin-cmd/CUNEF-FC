@@ -134,4 +134,5 @@ function saveCallup(req, res) {
     res.json(models.matches.getCallup(match.match_id).map(mapCallupPlayer));
 }
 
-module.exports = { listMatches, getMatch, createMatch, replaceMatch, deleteMatch, getCallup, saveCallup };
+// [P2 · Parte C] STATUSES y CALLUP_ROLES también se exportan para /api/options.
+module.exports = { listMatches, getMatch, createMatch, replaceMatch, deleteMatch, getCallup, saveCallup, STATUSES, CALLUP_ROLES };

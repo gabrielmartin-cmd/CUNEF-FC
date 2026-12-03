@@ -261,6 +261,21 @@ async function run() {
         assert.equal(r.json[0].team, 'CUNEF FC'); assert.equal(r.json[0].points, 14); assert.equal(r.json.length, 7);
     });
 
+    // [P2 · Parte C] Las listas de los <select> vienen de la API (y coinciden con lo que aceptan los validadores).
+    console.log('\nOptions (Practice 2)');
+    await test('GET /api/options -> every closed list, with value + label', async () => {
+        const r = await call('GET', '/api/options');
+        assert.equal(r.status, 200);
+        assert.deepEqual(r.json.positions.map((o) => o.value), ['goalkeeper', 'defender', 'fullback', 'midfielder', 'forward']);
+        assert.deepEqual(r.json.trainingTypes.map((o) => o.value), ['tactical', 'physical', 'recovery']);
+        assert.equal(r.json.attendanceStatuses.length, 4);
+        assert.deepEqual(r.json.playerSorts.find((o) => o.value === 'shirtNumber'), { value: 'shirtNumber', label: 'Shirt number' });
+    });
+    await test('every playerSorts option is accepted by GET /api/players', async () => {
+        for (const { value } of (await call('GET', '/api/options')).json.playerSorts)
+            assert.equal((await call('GET', `/api/players?sort=${value}`)).status, 200, value);
+    });
+
     console.log('\nFallbacks');
     await test('unknown /api route -> JSON 404', async () => {
         const r = await call('GET', '/api/nope');
