@@ -3,12 +3,10 @@
 //
 // Orden (importa, Express los recorre de arriba abajo):
 //   1. middleware (JSON, logger, cabeceras)
-//   2. express.static -> la web de public/
-//   3. routers de la API bajo /api/<recurso>
-//   4. 404 en JSON para cualquier ruta que nadie haya atendido
-//   5. gestor de errores, el ÚLTIMO
+//   2. routers de la API bajo /api/<recurso>    ([P2] ya no se sirve public/: ver más abajo)
+//   3. 404 en JSON para cualquier ruta que nadie haya atendido
+//   4. gestor de errores, el ÚLTIMO
 
-const path = require('path');
 const express = require('express');
 const logger = require('./middleware/logger');
 
@@ -25,29 +23,13 @@ app.use((req, res, next) => {
     next();
 });
 
-// CORS solo para desarrollo: deja que la web abierta con doble clic (origen "null", file://) o con
-// Live Server (http://127.0.0.1:5500) pida datos a esta API. Desde http://localhost:3000 no hace falta.
-app.use('/api', (req, res, next) => {
-    const origin = req.headers.origin;
-    if (origin === 'null' || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin || '')) {
-        res.set({
-            'Access-Control-Allow-Origin': origin,
-            'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-            'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-            'Access-Control-Expose-Headers': 'Location',
-            Vary: 'Origin'
-        });
-        if (req.method === 'OPTIONS') return res.status(204).end();     // "preflight" del navegador
-    }
-    next();
-});
+// [P2 · Parte C] Ya NO hay CORS ni express.static. En la Práctica 1 este servidor también enviaba la web
+// de public/ (express.static) y tenía un CORS para abrir los .html con doble clic o con Live Server.
+// Ahora la web es la app React de client/: en desarrollo la sirve Vite (http://localhost:5173) y su
+// proxy reenvía /api/... a este servidor, así que el navegador ve UN solo origen y no necesita CORS.
+// Este servidor queda como lo que es: solo una API JSON.
 
-// ---------- 2. Front end ----------
-// Sirve public/ (index.html, css, js...) en http://localhost:3000. Va ANTES de la API porque es lo
-// más pedido y no choca con ella: ningún archivo de public/ empieza por /api.
-app.use(express.static(path.join(__dirname, '..', 'public')));
-
-// ---------- 3. API: un router por recurso ----------
+// ---------- 2. API: un router por recurso ----------
 app.use('/api/players', require('./routes/players'));            // recurso PRINCIPAL
 app.use('/api/teams', require('./routes/teams'));
 app.use('/api/matches', require('./routes/matches'));
@@ -59,13 +41,13 @@ app.use('/api/standings', require('./routes/standings'));
 app.use('/api/auth', require('./routes/auth'));      // [P2] login, signup y me (antes el registro era /api/users)
 app.use('/api/options', require('./routes/options'));  // [P2 · Parte C] listas cerradas para los <select> de React
 
-// ---------- 4. 404 en JSON ----------
-// Si ninguna ruta ni ningún archivo de public/ ha respondido, la ruta no existe.
+// ---------- 3. 404 en JSON ----------
+// Si ninguna ruta ha respondido, la ruta no existe (también "/" o "/squad": la web ya no está aquí).
 app.use((req, res) => {
     res.status(404).json({ error: `Route not found: ${req.method} ${req.originalUrl}` });
 });
 
-// ---------- 5. Gestor de errores (4 parámetros = Express sabe que es de errores) ----------
+// ---------- 4. Gestor de errores (4 parámetros = Express sabe que es de errores) ----------
 // Todos los throw de los controladores acaban aquí. Siempre responde JSON y NUNCA envía la traza.
 app.use((err, req, res, next) => {
     // JSON mal escrito en el body (lo detecta express.json)

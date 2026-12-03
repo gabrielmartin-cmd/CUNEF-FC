@@ -285,9 +285,15 @@ async function run() {
         const r = await call('GET', '/nope.html');
         assert.equal(r.status, 404); assert.ok(r.json.error);
     });
-    await test('static front end is served', async () => {
+    // [P2 · Parte C] La web ya no la sirve Express (public/ y express.static se han quitado): la sirve Vite.
+    await test('front end is no longer served by Express -> JSON 404', async () => {
         const r = await call('GET', '/');
-        assert.equal(r.status, 200); assert.match(r.text, /<html/i);
+        assert.equal(r.status, 404); assert.ok(r.json.error);
+    });
+    await test('no CORS headers (Vite proxy = same origin)', async () => {
+        const res = await fetch(base + '/api/teams', { headers: { Origin: 'http://127.0.0.1:5500' } });
+        assert.equal(res.status, 200);
+        assert.equal(res.headers.get('access-control-allow-origin'), null);
     });
 }
 

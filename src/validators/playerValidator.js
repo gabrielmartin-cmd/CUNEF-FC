@@ -2,7 +2,7 @@
 const { createValidator } = require('./rules');
 const { todayStr } = require('../utils');
 
-// Conjunto cerrado de posiciones. El <select> de squad.html usa exactamente estos valores.
+// Conjunto cerrado de posiciones. [P2] React los recibe de GET /api/options para sus <select>.
 const POSITIONS = ['goalkeeper', 'defender', 'fullback', 'midfielder', 'forward'];
 
 function validatePlayer(body) {

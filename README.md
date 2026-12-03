@@ -1,9 +1,9 @@
-# CUNEF FC — Practice 1
+# CUNEF FC — Practice 2
 Authors: Gabriel Martín Jiménez, Antonio García Vicente
 Resources: **players** (main resource), teams, matches, news, training-sessions, attendances
 
-Web del club de fútbol de CUNEF: una API REST en Express y las páginas en HTML, CSS y JavaScript
-sin frameworks, servidas por el mismo servidor.
+Web del club de fútbol de CUNEF: una API REST en Express con los datos en **SQLite**, autenticación con
+**JWT** y el front end en **React** (Vite, carpeta `client/`).
 
 ## Run it
 Requires Node 20.6+ (por `--env-file`). Nothing else: SQLite viene dentro de `better-sqlite3`.
@@ -254,23 +254,38 @@ Formato de los errores:
 
    Cada petición tiene tests (pestaña *Tests*) que comprueban el código de estado.
 
-## Front end
-Cada página carga `js/api.js` (con `apiRequest()`, el único sitio que llama a `fetch`), luego `js/ui.js`
-(utilidades del DOM: `createElement` + `textContent` + `replaceChildren`, estados de carga, error y vacío,
-y errores junto a cada campo) y por último su propio script.
+## Front end (React, `client/`)
+App de Vite + React con `react-router-dom`. En desarrollo Vite sirve la web en `http://localhost:5173` y su **proxy**
+reenvía `/api/...` a Express (`client/vite.config.js`). La web de la Práctica 1 (`public/`) se ha eliminado.
 
-| Page | Script | Endpoints |
+    client/src/
+      api.js                el ÚNICO archivo que llama a fetch (token Bearer, response.ok, ApiError con errores por campo)
+      context/AuthContext   quién está conectado, compartido con useContext: user, login, signup, logout, hasRole
+      hooks/                useAuth · useFetch (carga con loading/error/reload) · useSubmit (enviar formularios y
+                            poner los 400 junto a su campo) · useOptions · useDebouncedValue
+      components/           Layout, Header (estado de sesión + Log out), Footer, PageHero, Status (carga/error/vacío),
+                            Field (campo + error), Dialog (<dialog> nativo), ContactCta, AuthIntro
+      pages/                una por ruta (tabla de abajo)
+      utils/                formato de fechas y validación de formularios en el navegador
+
+| Route | Page | Endpoints |
 |---|---|---|
-| `index.html` | `js/home.js` | `GET /api/teams/1`, `GET /api/matches?status=upcoming&teamId=1&limit=1`, `GET /api/players/stats` |
-| `squad.html` | `js/squad.js` | `GET /api/players?search=&position=&injured=&sort=` (search box + 3 selects), `GET /api/players/stats`, `POST`/`PUT`/`DELETE /api/players` (admin) |
-| `Season.html` | `js/season.js` | `GET /api/matches?status=…`, `POST`/`PUT`/`DELETE /api/matches`, `GET`/`PUT /api/matches/:id/callup`, `GET`/`POST`/`PUT`/`DELETE /api/teams`, `GET /api/standings` |
-| `News.html` | `js/news.js` | `GET /api/news`, `POST`/`PUT`/`DELETE /api/news` (player/admin) |
-| `training.html` | `js/training.js` | `GET /api/training-sessions?from=&to=&type=`, `POST`/`PUT`/`DELETE /api/training-sessions`, `GET`/`POST`/`PUT`/`DELETE /api/attendances` |
-| `login.html` | `js/login.js` | `POST /api/auth/login`, `POST /api/auth/signup` |
+| `/` | `Home.jsx` | `GET /api/teams/1`, `GET /api/matches?status=upcoming&teamId=1&limit=1`, `GET /api/players/stats` |
+| `/squad` | `Squad.jsx` | `GET /api/players?search=&position=&injured=&sort=` (buscador + 3 selects, filtra el servidor), `GET /api/players/stats`, `POST`/`PUT`/`DELETE /api/players` (admin) |
+| `/season` | `Season.jsx` | `GET /api/matches?status=…`, `POST`/`PUT`/`DELETE /api/matches`, `GET`/`PUT /api/matches/:id/callup`, `GET`/`POST`/`PUT`/`DELETE /api/teams`, `GET /api/standings` |
+| `/news` | `News.jsx` | `GET /api/news`, `POST`/`PUT`/`DELETE /api/news` (player/admin; editar y borrar solo el autor o el admin) |
+| `/training` | `Training.jsx` | `GET /api/training-sessions?from=&to=&type=`, `POST`/`PUT`/`DELETE /api/training-sessions`, `GET`/`POST`/`PUT`/`DELETE /api/attendances` |
+| `/login`, `/signup` | `Login.jsx`, `Signup.jsx` | `POST /api/auth/login`, `POST /api/auth/signup`; al abrir la web, `GET /api/auth/me` recupera la sesión |
 
-Las listas fijas de los `<select>` (posiciones, tipo de entrenamiento y estados de asistencia) usan exactamente
-los valores de los validadores. Las listas de **equipos** y **jugadores** de los formularios sí vienen de la API,
-porque son recursos.
+- **Todos los `<select>` salen de la API**: las listas cerradas (posiciones, tipos de entrenamiento, estados de
+  asistencia, ordenación…) de `GET /api/options`, que las lee de las mismas constantes que los validadores; los
+  equipos de `GET /api/teams` y los jugadores de `GET /api/players`.
+- **Estados**: cada lista muestra *Loading…*, el error o el mensaje de lista vacía (`components/Status.jsx`).
+- **Errores**: el navegador comprueba las reglas de los atributos HTML (los mismos límites que el validador) antes de
+  enviar; si el servidor responde 400, cada mensaje aparece **debajo de su campo**; 401/403/409 en el aviso del formulario.
+- **Roles**: la interfaz esconde lo que el usuario no puede hacer (formulario de noticias, botones de admin…). Es
+  comodidad, no seguridad: quien decide es el servidor con 401/403.
+- `npm run client:build` genera la versión optimizada en `client/dist/` (no se sube a git).
 
 ## Design decisions
 - **Invalid query parameters: rejected with 400 or ignored? Why?**
@@ -278,15 +293,15 @@ porque son recursos.
   y el mismo formato `{ errors: [...] }`. Si lo ignorásemos, el cliente recibiría la lista completa creyendo que está
   filtrada, y ese fallo silencioso es más difícil de detectar. Los parámetros **desconocidos** (`?foo=1`) se ignoran,
   igual que los campos desconocidos del body, porque no cambian el resultado.
-- **Where express.static is mounted in app.js, and why there.**
-  Justo después del middleware común (JSON, logger, cabeceras) y **antes** de los routers de `/api`. Así una petición
-  de página (`/squad.html`, `/Styles.css`) se responde enseguida sin pasar por los routers, y no hay conflicto
-  porque ningún archivo de `public/` empieza por `/api`. Va antes del 404 en JSON y del gestor de errores, que
-  siempre son los últimos. Web y API comparten servidor y origen (`http://localhost:3000`). Para desarrollo hay además un CORS limitado a `localhost` y a `file://`, que permite abrir los `.html` con doble clic o con Live Server (ver `API_BASE` en `public/js/api.js`).
+- **Where the front end is served (Practice 2: no more express.static).**
+  En la Práctica 1 `express.static(public/)` iba antes de los routers de `/api`. Al pasar a React se quitaron
+  `public/`, `express.static` y el CORS de desarrollo: Express es **solo la API** (cualquier otra ruta, también `/`,
+  responde 404 en JSON) y la web la sirve Vite, cuyo proxy hace que el navegador vea un solo origen, así que no hace
+  falta CORS. Los tests lo comprueban (`npm test`, apartado *Fallbacks*).
 - **Why searching and filtering happen on the server.**
   El servidor es quien tiene todos los datos: el navegador solo descarga lo que cumple el filtro (menos datos si la lista
   crece) y la misma búsqueda sirve igual para la web, Postman o cualquier otro cliente. Además, la validación
-  de los filtros está en un solo sitio, y si mañana hay base de datos el filtro pasa a ser un `WHERE` sin tocar el frontend.
+  de los filtros está en un solo sitio, y con SQLite el filtro es un `WHERE` en el modelo (Parte A), sin haber tenido que tocar el frontend.
 - **Capas.** `routes/` (URL + permiso) → `controllers/` (validar, reglas, mapear a JSON) → `models/` (SQL) → `db/connection.js` → SQLite.
   Solo los modelos ejecutan SQL, y siempre con placeholders `?`. `models/index.js` entrega la única conexión
   a cada modelo. Al pasar de los arrays de la Práctica 1 a SQLite, los controladores conservaron los mismos métodos.

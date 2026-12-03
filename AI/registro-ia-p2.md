@@ -267,3 +267,21 @@ aparecen New match / Manage call-up / New team / New player / Edit / Delete; con
 privadas y su asistencia; con **fan** no aparece ni el formulario de noticias ni Edit/Delete.
 - **Evidencia:** _(capturas: error de validación junto a un campo, error 400 del servidor junto a su campo, filtros de Squad,
   Training como player, diálogo de convocatoria como admin)_
+### Paso C3 — quitar la web antigua (Claude Code, sesión 1)
+
+**Qué se hizo:**
+- `src/app.js`: fuera `express.static(public/)` y el CORS de desarrollo (servía para abrir los `.html` con doble clic o
+  Live Server). Express queda como **solo API**: `/` o `/squad.html` responden 404 en JSON. No hace falta CORS porque
+  el proxy de Vite hace que el navegador vea un único origen.
+- Borrada la carpeta `public/` (6 `.html`, 8 scripts, CSS y logo, que ya estaban copiados en `client/`).
+  `CSS_PROPERTIES_GUIDE.md` (guía de estudio del CSS, no forma parte de la web) se **movió** a `client/` en vez de borrarse.
+- Comentarios del backend que nombraban `squad.html`, `training.html` o `public/js/api.js` → apuntan a React y `/api/options`.
+- README: título "Practice 2", sección *Front end* reescrita (estructura de `client/src`, tabla ruta → página → endpoints,
+  cómo se cumplen los requisitos de la Parte C) y la decisión de diseño sobre `express.static` actualizada.
+
+**Problema encontrado:** al borrar `public/` con `git rm -r` iba a desaparecer también la guía de CSS, que es documentación
+vuestra y no código de la web. → Se recuperó y se movió con `git mv` (el historial la conserva como renombrado).
+
+**Verificación:** `npm test` → **48/48** (el test "static front end is served" se sustituyó por dos: `/` → 404 JSON y
+ninguna cabecera `Access-Control-Allow-Origin`). Servidor arrancado: `/api/teams/1` → 200, `/` y `/squad.html` → 404 JSON.
+- **Evidencia:** _(captura de `npm test` con 48 passed y de http://localhost:5173 funcionando con la carpeta public/ ya borrada)_

@@ -1,7 +1,7 @@
 // trainingSessionValidator.js — valida el body de POST y PUT /api/training-sessions.
 const { createValidator } = require('./rules');
 
-const TYPES = ['tactical', 'physical', 'recovery'];   // mismos valores que el <select> de training.html
+const TYPES = ['tactical', 'physical', 'recovery'];   // [P2] React los recibe de GET /api/options
 
 function validateTrainingSession(body) {
     const v = createValidator(body);
