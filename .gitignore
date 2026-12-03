@@ -1,2 +1,16 @@
+# Dependencias: se reinstalan con "npm install" (también las de client/, porque no lleva "/" delante)
 node_modules/
 /data/
+
+# [P2] Secretos: .env tiene los valores REALES (JWT_SECRET...) y NUNCA se sube a git.
+# Lo que sí se sube es .env.example, con los mismos nombres y valores falsos.
+.env
+
+# [P2] La base de datos SQLite es un archivo generado: cada uno la crea en su ordenador con
+# "npm run db:reset" a partir de migrations/ y seed.sql. Subirla mezclaría datos de prueba de
+# cada uno y daría conflictos. El -journal es un archivo temporal que SQLite crea mientras escribe.
+*.db
+*.db-journal
+
+# [P2] Build de producción de React (se genera con "npm run build" dentro de client/)
+client/dist/

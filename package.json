@@ -2,18 +2,23 @@
   "//": [
     "JSON no admite comentarios: esta clave \"//\" es la convención de npm para documentar el archivo y npm la ignora.",
     "scripts.start: \"npm start\" arranca el servidor (src/server.js) en http://localhost:3000.",
-    "scripts.dev: igual que start pero con node --watch, que reinicia el servidor al guardar un archivo (OJO: los datos en memoria vuelven a los de ejemplo).",
+    "[P2] --env-file=.env: Node (>= 20.6) lee el archivo .env y mete cada línea en process.env antes de ejecutar nada. Así el secreto no está en el código. Si .env no existe, Node se para con un error: copia .env.example a .env.",
+    "scripts.dev: igual que start pero con node --watch, que reinicia el servidor al guardar un archivo. [P2] Ahora los datos están en la BD y ya NO se pierden al reiniciar.",
+    "[P2] scripts.db:migrate: aplica las migraciones de migrations/ que aún no estén aplicadas (no borra datos).",
+    "[P2] scripts.db:reset: borra la BD y la crea de cero con TODAS las migraciones + seed.sql. Es lo que hay que ejecutar tras clonar el repo.",
     "scripts.test: \"npm test\" ejecuta scripts/smoke-test.js, que arranca la app en un puerto libre y lanza peticiones reales a la API.",
     "type: \"commonjs\" indica que usamos require/module.exports (no import/export).",
-    "dependencies: express (servidor), bcryptjs (hash de contraseñas) y jsonwebtoken (tokens JWT de sesión)."
+    "dependencies: express (servidor), bcryptjs (hash de contraseñas), jsonwebtoken (tokens JWT de sesión) y [P2] better-sqlite3 (base de datos SQLite)."
   ],
   "name": "cunef-fc",
-  "version": "1.0.0",
-  "description": "CUNEF FC — Practice 1 (Foundations API): Express REST API + vanilla front end",
+  "version": "2.0.0",
+  "description": "CUNEF FC — Practice 2 (Full-Stack): Express + SQLite REST API with auth + React front end",
   "main": "src/server.js",
   "scripts": {
-    "start": "node src/server.js",
-    "dev": "node --watch src/server.js",
+    "start": "node --env-file=.env src/server.js",
+    "dev": "node --env-file=.env --watch src/server.js",
+    "db:migrate": "node --env-file=.env src/db/migrate.js",
+    "db:reset": "node --env-file=.env src/db/migrate.js --reset",
     "test": "node scripts/smoke-test.js"
   },
   "repository": {
@@ -24,7 +29,7 @@
   "license": "ISC",
   "type": "commonjs",
   "engines": {
-    "node": ">=18"
+    "node": ">=20.6"
   },
   "bugs": {
     "url": "https://github.com/gabrielmartin-cmd/CUNEF-FC/issues"
@@ -32,6 +37,7 @@
   "homepage": "https://github.com/gabrielmartin-cmd/CUNEF-FC#readme",
   "dependencies": {
     "bcryptjs": "^2.4.3",
+    "better-sqlite3": "^13.2.0",
     "express": "^5.2.1",
     "jsonwebtoken": "^9.0.2"
   }
