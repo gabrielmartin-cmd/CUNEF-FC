@@ -220,3 +220,50 @@ cuenta nueva, `/me` 200/401, token falsificado → 401, fan → 403, `/api/users
 Como el puerto 3000 seguía ocupado por el servidor antiguo de la P1, la prueba se hizo con Express en 3999 y una
 configuración temporal de Vite.
 - **Evidencia:** _(captura de http://localhost:5173 con la cabecera "Signed in as …" tras el login, en el paso C2)_
+
+### Paso C2 — todas las páginas (Claude Code, sesión 1)
+
+**Qué se hizo:** las 6 páginas de `public/` pasan a React con el MISMO HTML/CSS (mismas clases), pero el DOM ya no se
+toca a mano: cada página describe lo que se ve a partir del estado y de lo que devuelve la API. Un commit por página.
+
+| Página | Lo que hace | Piezas de React que usa |
+|---|---|---|
+| Login / Signup | Formularios controlados, errores junto a cada campo, aviso si ya hay sesión, vuelve a la página de origen | `useState`, `useAuth` (contexto), `useNavigate`, `useLocation` |
+| Home | Próximo partido, datos del club y "Squad at a glance" | 3 `useFetch` independientes |
+| News | Lista + publicar/editar (mismo formulario) + borrar; formulario solo player/admin; Edit/Delete solo autor o admin | `useFetch().reload`, ajuste de estado al cambiar una prop |
+| Squad | Buscador (debounce 300 ms), filtros y orden **en el servidor**; estadísticas; CRUD de jugadores en un diálogo | **`useReducer`** (formulario de 11 campos), `useDebouncedValue`, `useOptions` |
+| Training | Calendario mensual, filtro de tipo, detalle por rol, asistencia del player y del admin, CRUD de sesiones | componentes con estado propio por fila, `useRef` (scroll en móvil) |
+| Season | Partidos + convocatoria, resultados, clasificación, equipos; CRUD de partidos/equipos; editor de convocatoria | patrón "carga → editor" (sin `useEffect` para copiar datos al estado) |
+
+Piezas comunes nuevas:
+- `hooks/useSubmit.js` (hook propio): valida con los atributos HTML (`required`, `min`, `max`…), envía, desactiva el botón
+  y reparte los errores 400 `{ field, message }` **debajo de su campo** (lo pide el enunciado); 401/403/409 van al aviso general.
+- `components/Field.jsx`: etiqueta + control + pista + error, con `aria-invalid` y `aria-describedby`.
+- `components/Dialog.jsx`: el `<dialog>` nativo abierto con `showModal()` desde `useRef` + `useEffect`.
+- `hooks/useDebouncedValue.js` y `hooks/useOptions.js` (todas las listas de los `<select>` salen de `GET /api/options`
+  o de `GET /api/teams`; ninguna está escrita a mano en el cliente).
+
+**Hooks nuevos para la Parte D:** `useReducer` (por qué compensa frente a 11 `useState`: todas las reglas de cambio del
+formulario en una función pura), `useRef` (acceso al elemento real del DOM para `showModal()` y `scrollIntoView()`),
+y los hooks propios `useSubmit` y `useDebouncedValue` (este último usa el *cleanup* de `useEffect` para cancelar el temporizador).
+
+**Problemas encontrados y cómo se resolvieron:**
+1. *Mensajes de validación en español*: `validationMessage` del navegador sale en el idioma del sistema y la web está en
+   inglés. → Los mensajes se construyen a partir de `validity` (`valueMissing`, `rangeOverflow`…) y la etiqueta del campo.
+2. *Fecha de nacimiento con dos mensajes*: con `max={hoy}` en el input, el navegador y la regla propia daban dos errores
+   juntos. → Se quitó el `max` y se dejó solo la regla "must be in the past".
+3. *Mensaje "News updated." que desaparecía*: al guardar, `editing` pasa a `null` y el formulario se limpiaba entero,
+   aviso verde incluido. → Solo se limpia el aviso al **empezar** a editar.
+4. *Convocatoria desactualizada en la tarjeta*: tras guardarla, la tarjeta seguía mostrando la anterior (su `useFetch` no
+   sabía que había cambiado). → Contador `version` en la clave (`key`) de las tarjetas: al cambiar, React las crea de nuevo.
+5. *`StrictMode` y `<dialog>`*: en desarrollo React monta, desmonta y vuelve a montar; `showModal()` sobre un diálogo ya
+   abierto lanza un error. → Se comprueba `dialog.open` antes de abrir y de cerrar, y Esc se gestiona con `onCancel`.
+6. *Un commit que no se creó*: redirigir la salida de `git commit` en PowerShell lo interrumpió (los avisos CRLF se
+   tratan como error). → Mensaje en un fichero temporal y `git commit -F`; comprobado con `git log`.
+
+**Verificación:** `lint` sin avisos y `build` correcto tras cada página. Prueba real en navegador (Edge sin ventana,
+`--dump-dom`) con Express en 3999 y Vite en 5199: las 6 páginas se pintan con datos de SQLite; con sesión de **admin**
+aparecen New match / Manage call-up / New team / New player / Edit / Delete; con **player** (Capi) se ven las sesiones
+privadas y su asistencia; con **fan** no aparece ni el formulario de noticias ni Edit/Delete.
+- **Evidencia:** _(capturas: error de validación junto a un campo, error 400 del servidor junto a su campo, filtros de Squad,
+  Training como player, diálogo de convocatoria como admin)_
