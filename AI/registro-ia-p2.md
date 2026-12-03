@@ -293,10 +293,11 @@ ninguna cabecera `Access-Control-Allow-Origin`). Servidor arrancado: `/api/teams
   Plantilla: una COPIA de `AI/AI report .docx` (mismos estilos, portada y cabecera); el original no se modifica.
 - Cuerpo de 5 páginas (+ portada y contraportada, como en la P1), en inglés como el enunciado; los prompts, en español
   y completos (iteración 0 y la final).
-- Evidencias: enlaces a commits de `practica-2` (funcionan cuando la rama esté en GitHub) y 4 figuras con salida REAL:
+- Evidencias: enlaces a commits de la rama (renombrada a `practice-2` al subirla a GitHub) y 4 figuras con salida REAL:
   verificación del A1 (20/20), el fallo de las tildes reproducido sobre el seed, `npm test` (48/48) y una captura de
   Squad como admin (Edge sin ventana).
 - **Problema encontrado:** en la primera versión de la Fig. 1 se tradujeron al inglés líneas que en la salida real están
   en español. Se rehízo con el texto literal (solo se eligen líneas y se juntan espacios de relleno).
-- **Pendiente del equipo (marcado en amarillo en el .docx):** cómo os repartisteis el trabajo (Introducción) y qué
-  revisasteis o cambiasteis del borrador (fila *Review* de la tabla).
+- **Revisión del equipo:** tras leer el borrador pedimos dos cambios: decir en la Introducción que todo lo hicimos los
+  dos juntos, y citar en la tabla 3.4 los prompts importantes que mandamos. También pedimos subirlo a GitHub
+  (rama `practice-2`).
