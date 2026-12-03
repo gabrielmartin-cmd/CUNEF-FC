@@ -285,3 +285,18 @@ vuestra y no código de la web. → Se recuperó y se movió con `git mv` (el hi
 **Verificación:** `npm test` → **48/48** (el test "static front end is served" se sustituyó por dos: `/` → 404 JSON y
 ninguna cabecera `Access-Control-Allow-Origin`). Servidor arrancado: `/api/teams/1` → 200, `/` y `/squad.html` → 404 JSON.
 - **Evidencia:** _(captura de `npm test` con 48 passed y de http://localhost:5173 funcionando con la carpeta public/ ya borrada)_
+---
+
+## Parte D — informe (Claude Code, sesión 1)
+
+- Generado `AI/ai-report-p2.docx` a partir de este registro, los commits y salidas re-ejecutadas sobre el código final.
+  Plantilla: una COPIA de `AI/AI report .docx` (mismos estilos, portada y cabecera); el original no se modifica.
+- Cuerpo de 5 páginas (+ portada y contraportada, como en la P1), en inglés como el enunciado; los prompts, en español
+  y completos (iteración 0 y la final).
+- Evidencias: enlaces a commits de `practica-2` (funcionan cuando la rama esté en GitHub) y 4 figuras con salida REAL:
+  verificación del A1 (20/20), el fallo de las tildes reproducido sobre el seed, `npm test` (48/48) y una captura de
+  Squad como admin (Edge sin ventana).
+- **Problema encontrado:** en la primera versión de la Fig. 1 se tradujeron al inglés líneas que en la salida real están
+  en español. Se rehízo con el texto literal (solo se eligen líneas y se juntan espacios de relleno).
+- **Pendiente del equipo (marcado en amarillo en el .docx):** cómo os repartisteis el trabajo (Introducción) y qué
+  revisasteis o cambiasteis del borrador (fila *Review* de la tabla).
