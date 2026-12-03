@@ -1,4 +1,4 @@
-// utils.js — errores HTTP, lectura de query params y pequeñas utilidades para los arrays en memoria.
+// utils.js — errores HTTP, fechas y lectura de query params.
 
 // ---------- Errores HTTP ----------
 // Un Error normal de JavaScript + el código HTTP que hay que responder.
@@ -95,6 +95,8 @@ function parseLimitQuery(value, max = 100) {
 
 // ?sort=-goals  -> { column: 'goals', dir: 'DESC' }. `allowed` es una lista blanca
 // {nombreApi: columna}: nunca usamos directamente el texto que manda el cliente.
+// [P2] Ahora es lo que hace SEGURO el ORDER BY de los modelos: un nombre de columna no puede ir con "?",
+// así que solo dejamos pasar columnas de esta lista, nunca el texto que escribe el usuario.
 function parseSort(raw, allowed, fallback) {
     const value = raw === undefined ? fallback : raw;
     if (typeof value !== 'string') throw badRequest('sort', 'Invalid sort');
@@ -105,37 +107,11 @@ function parseSort(raw, allowed, fallback) {
     return { column: allowed[key], dir: desc ? 'DESC' : 'ASC' };
 }
 
-// ---------- Arrays en memoria (los usan src/data/models/ mientras no haya base de datos) ----------
-
-// Siguiente id libre de un array, como hace AUTOINCREMENT en una BD.  nextId(data.news, 'news_id')
-const nextId = (rows, key) => rows.reduce((max, r) => Math.max(max, r[key]), 0) + 1;
-
-// Comparador para array.sort() que imita "ORDER BY col1 DESC, col2 ASC" de SQL:
-//   rows.sort(byColumns(['goals', 'DESC'], ['player_name', 'ASC']))
-function byColumns(...specs) {
-    return (a, b) => {
-        for (const [col, dir] of specs) {
-            const x = a[col], y = b[col];
-            if (x === y) continue;
-            const cmp = x == null ? -1 : y == null ? 1 : x < y ? -1 : 1;
-            return dir === 'DESC' ? -cmp : cmp;
-        }
-        return 0;
-    };
-}
-
-// Borra del array (sin crear uno nuevo) las filas que cumplan la condición. Equivale a DELETE ... WHERE.
-function removeWhere(rows, predicate) {
-    let removed = 0;
-    for (let i = rows.length - 1; i >= 0; i--) {
-        if (predicate(rows[i])) { rows.splice(i, 1); removed++; }
-    }
-    return removed;
-}
+// [P2] Aquí estaban nextId(), byColumns() y removeWhere(): imitaban AUTOINCREMENT, ORDER BY y DELETE
+// sobre los arrays en memoria. Ya no hacen falta: ahora lo hace SQLite (ver src/models/).
 
 module.exports = {
     HttpError, validationError, badRequest, notFound, forbidden, conflict,
     pad, todayStr, nowStr, isValidDate, isValidTime, isValidDateTime, toId,
-    parseEnumQuery, parseBoolQuery, parseDateQuery, parseIdQuery, parseSearchQuery, parseLimitQuery, parseSort,
-    nextId, byColumns, removeWhere
+    parseEnumQuery, parseBoolQuery, parseDateQuery, parseIdQuery, parseSearchQuery, parseLimitQuery, parseSort
 };

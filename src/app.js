@@ -72,6 +72,20 @@ app.use((err, req, res, next) => {
     if (err.type === 'entity.parse.failed') {
         return res.status(400).json({ errors: [{ field: 'body', message: 'The body is not valid JSON' }] });
     }
+    // [P2] Errores de restricciones de SQLite (better-sqlite3 los lanza con err.code = 'SQLITE_CONSTRAINT_...').
+    // Los controladores ya comprueban casi todo antes (409 con mensaje claro), pero la BD es la última
+    // barrera: si algo se escapa, respondemos 409 y no un 500 que parezca un fallo del servidor.
+    //   UNIQUE           -> un valor repetido (dorsal, email, asistencia duplicada...)
+    //   FOREIGNKEY       -> se apunta a algo que no existe
+    //   TRIGGER          -> un ON DELETE RESTRICT ha bloqueado un borrado (SQLite lo informa así, lo vimos en el Paso A1)
+    // (CHECK y NOTNULL no se traducen: si saltan es que a un validador le falta una regla, y eso es un bug -> 500.)
+    if (err.code === 'SQLITE_CONSTRAINT_UNIQUE') {
+        return res.status(409).json({ error: 'A record with the same unique value already exists' });
+    }
+    if (err.code === 'SQLITE_CONSTRAINT_FOREIGNKEY' || err.code === 'SQLITE_CONSTRAINT_TRIGGER') {
+        return res.status(409).json({ error: 'This item is linked to other data (for example, a user account) and cannot be changed or deleted' });
+    }
+
     const status = err.status || err.statusCode || 500;
     if (status >= 500) console.error(err.stack);          // la traza solo en el terminal del servidor
     if (status === 400 && Array.isArray(err.errors)) return res.status(400).json({ errors: err.errors });

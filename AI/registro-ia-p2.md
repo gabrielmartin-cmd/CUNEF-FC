@@ -114,3 +114,33 @@ migra y carga `seed.sql`), y `DATABASE_FILE` en `src/config.js` (resuelto desde 
 migraciones pendientes"; (3) una `003` de prueba → solo se aplica la 003; (4) una `004` rota (2ª sentencia falla) →
 error y la tabla de su 1ª sentencia NO existe (ROLLBACK correcto); `foreign_keys` = 1; `npm test` sigue en 28/28.
 - **Evidencia:** _(captura de la salida de `npm run db:reset` y del visor SQLite con las tablas)_
+
+### Paso A3 — modelos en SQL (Claude Code, sesión 1)
+
+**Qué se hizo:**
+- `src/models/index.js` (sustituye a `store.js`) entrega la conexión a cada modelo; cada `*Model.js` es una
+  función `(db) => { métodos }` con los MISMOS nombres que en la P1 (`list`, `findById`, `create`, `replace`, `remove`…).
+- 8 modelos en SQL con `?` en todos los valores. Los filtros se construyen como lista de trozos `WHERE` escritos por
+  nosotros + array de parámetros. `ORDER BY` no admite `?`: es seguro porque la columna sale de la lista blanca de `parseSort`.
+- `/api/players/stats` en SQL (`COUNT`, `SUM`, `AVG`, `GROUP BY position`, edad calculada con `strftime`),
+  misma respuesta JSON que en la P1. Clasificación con una CTE (`WITH results AS ... UNION ALL ... GROUP BY`).
+- Transacciones: crear una sesión + sus 18 asistencias, y sustituir una convocatoria.
+- Cascadas: los `removeWhere` de JavaScript desaparecen, los hace la BD con `ON DELETE CASCADE`.
+- Controladores: solo `store` → `models`, `injured === 1` (SQLite guarda 1/0) y 409 por dorsal repetido.
+- `app.js`: `SQLITE_CONSTRAINT_UNIQUE` / `FOREIGNKEY` / `TRIGGER` → 409 (el `TRIGGER` lo descubrimos en A1).
+- `server.js` avisa "ejecuta npm run db:reset" si la BD está vacía; `npm test` usa una BD `:memory:`.
+- Borrados `src/data/` y `futuro-bd/` (siguen en el historial de git).
+
+**Errores encontrados al verificar (para la sección 4 del informe):**
+1. **Regresión en la búsqueda con tildes** (introducida al pasar a SQL, la cazamos nosotros): en la P1, `toLowerCase()`
+   de JavaScript hacía que "álex" encontrara a "Álex". El `LIKE` de SQLite solo ignora mayúsculas en letras ASCII,
+   así que con SQL "álex" devolvía `[]`. Los 36 tests pasaban porque ninguno buscaba con tildes. Lo detectamos
+   probando búsquedas a mano. Solución: registrar con `db.function()` una función `unicode_lower()` (JavaScript
+   dentro del SQL) y añadir un test con "ÁLEX".
+2. El script de limpieza de `utils.js` falló a medias por los saltos de línea de Windows (CRLF): el servidor no
+   arrancaba (`nextId is not defined`). Lo vimos al arrancar con `npm start` y se corrigió a mano.
+
+**Cómo lo verificamos:** `npm test` → 28/28 con los tests antiguos SIN cambiarlos (prueba de que el contrato de la API
+no cambió) + 9 tests nuevos de BD (comodines de LIKE, intento de inyección SQL, tildes, dorsal 409, RESTRICT 409,
+CASCADE, transacción de la sesión, clasificación) → **37/37**. Arranque real con `npm start` y petición a `/stats`.
+- **Evidencia:** _(captura de `npm test` con 37 passed y de Postman con /api/players/stats)_

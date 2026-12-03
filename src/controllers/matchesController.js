@@ -1,5 +1,5 @@
 // matchesController.js — lógica de /api/matches y de su convocatoria (/api/matches/:id/callup).
-const store = require('../data/store');
+const models = require('../models');   // [P2] antes: require('../data/store') (arrays en memoria)
 const { validateMatch } = require('../validators/matchValidator');
 const { OWN_TEAM_ID } = require('../config');
 const {
@@ -30,20 +30,20 @@ function mapMatch(r) {
 
 const mapCallupPlayer = (r) => ({
     playerId: r.player_id, name: r.player_name, position: r.position,
-    shirtNumber: r.shirt_number, injured: r.injured, role: r.role
+    shirtNumber: r.shirt_number, injured: r.injured === 1, role: r.role   // [P2] 1/0 de SQLite -> true/false
 });
 
 function findOr404(rawId) {
     const id = toId(rawId);
-    const row = id && store.matches.findById(id);
+    const row = id && models.matches.findById(id);
     if (!row) throw notFound('Match not found');
     return row;
 }
 
 function validateBody(body) {
     const { errors, data } = validateMatch(body);
-    if (data.homeTeamId && !store.teams.findById(data.homeTeamId)) errors.push({ field: 'homeTeamId', message: 'homeTeamId does not match any team' });
-    if (data.awayTeamId && !store.teams.findById(data.awayTeamId)) errors.push({ field: 'awayTeamId', message: 'awayTeamId does not match any team' });
+    if (data.homeTeamId && !models.teams.findById(data.homeTeamId)) errors.push({ field: 'homeTeamId', message: 'homeTeamId does not match any team' });
+    if (data.awayTeamId && !models.teams.findById(data.awayTeamId)) errors.push({ field: 'awayTeamId', message: 'awayTeamId does not match any team' });
     if (errors.length) throw validationError(errors);
     return data;
 }
@@ -52,7 +52,7 @@ function validateBody(body) {
 function checkPublish(matchId, data, wasPublished) {
     if (!data.callupPublished || wasPublished) return;
     if (data.homeGoals !== null && data.homeGoals !== undefined) throw conflict('A played match cannot publish a call-up');
-    if (!matchId || store.matches.countStarters(matchId) !== 11) throw conflict('The call-up can be published only if it has 11 starters');
+    if (!matchId || models.matches.countStarters(matchId) !== 11) throw conflict('The call-up can be published only if it has 11 starters');
 }
 
 // GET /api/matches?status=upcoming|played&teamId=&sort=&limit=
@@ -64,7 +64,7 @@ function listMatches(req, res) {
         sort: parseSort(req.query.sort, SORTS, status === 'played' ? '-date' : 'date'),
         limit: parseLimitQuery(req.query.limit)
     };
-    res.json(store.matches.list(filters).map(mapMatch));
+    res.json(models.matches.list(filters).map(mapMatch));
 }
 
 // GET /api/matches/:id
@@ -76,8 +76,8 @@ function getMatch(req, res) {
 function createMatch(req, res) {
     const data = validateBody(req.body);
     checkPublish(null, data, false);
-    const id = store.matches.create(data);
-    res.status(201).location(`/api/matches/${id}`).json(mapMatch(store.matches.findById(id)));
+    const id = models.matches.create(data);
+    res.status(201).location(`/api/matches/${id}`).json(mapMatch(models.matches.findById(id)));
 }
 
 // PUT /api/matches/:id   (también sirve para meter el resultado o publicar la convocatoria)
@@ -85,14 +85,14 @@ function replaceMatch(req, res) {
     const current = findOr404(req.params.id);
     const data = validateBody(req.body);
     checkPublish(current.match_id, data, current.callup_published === 1);
-    store.matches.replace(current.match_id, data);
-    res.json(mapMatch(store.matches.findById(current.match_id)));
+    models.matches.replace(current.match_id, data);
+    res.json(mapMatch(models.matches.findById(current.match_id)));
 }
 
 // DELETE /api/matches/:id
 function deleteMatch(req, res) {
     const current = findOr404(req.params.id);
-    store.matches.remove(current.match_id);
+    models.matches.remove(current.match_id);
     res.status(204).end();
 }
 
@@ -103,7 +103,7 @@ function getCallup(req, res) {
     const match = findOr404(req.params.id);
     const isAdmin = req.user?.role === 'admin';
     if (match.callup_published !== 1 && !isAdmin) throw notFound('Call-up not published');
-    res.json(store.matches.getCallup(match.match_id).map(mapCallupPlayer));
+    res.json(models.matches.getCallup(match.match_id).map(mapCallupPlayer));
 }
 
 // PUT /api/matches/:id/callup  body: { players: [ { playerId, role }, ... ] }
@@ -121,17 +121,17 @@ function saveCallup(req, res) {
         if (seen.has(item.playerId)) errors.push({ field, message: 'A player cannot appear twice in the call-up' });
         seen.add(item.playerId);
         if (!CALLUP_ROLES.includes(item.role)) errors.push({ field, message: 'role must be starter or substitute' });
-        const p = store.players.findById(item.playerId);
+        const p = models.players.findById(item.playerId);
         if (!p) errors.push({ field, message: `Player ${item.playerId} not found` });
         else if (p.team_id !== OWN_TEAM_ID) errors.push({ field, message: `Player ${item.playerId} does not belong to CUNEF FC` });
-        else if (item.role === 'starter' && p.injured) errors.push({ field, message: `${p.player_name} is injured and cannot be a starter` });
+        else if (item.role === 'starter' && p.injured === 1) errors.push({ field, message: `${p.player_name} is injured and cannot be a starter` });
     });
     if (players.filter((p) => p?.role === 'starter').length !== 11) errors.push({ field: 'players', message: 'A call-up needs exactly 11 starters' });
     if (errors.length) throw validationError(errors);
     if (match.home_goals !== null) throw conflict('The call-up can only be changed for an upcoming match');
 
-    store.matches.replaceCallup(match.match_id, players.map(({ playerId, role }) => ({ playerId, role })));
-    res.json(store.matches.getCallup(match.match_id).map(mapCallupPlayer));
+    models.matches.replaceCallup(match.match_id, players.map(({ playerId, role }) => ({ playerId, role })));
+    res.json(models.matches.getCallup(match.match_id).map(mapCallupPlayer));
 }
 
 module.exports = { listMatches, getMatch, createMatch, replaceMatch, deleteMatch, getCallup, saveCallup };

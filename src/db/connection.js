@@ -31,6 +31,15 @@ const db = new Database(DATABASE_FILE);
 // no harían nada. Se activa por conexión, y como solo hay una conexión, basta con hacerlo aquí.
 db.pragma('foreign_keys = ON');
 
+// [P2] Función SQL propia: unicode_lower(texto) = texto.toLowerCase() de JavaScript.
+// ¿Por qué? lower() y LIKE de SQLite solo entienden mayúsculas/minúsculas en letras ASCII (a-z): para
+// SQLite, 'Á' y 'á' son letras distintas, así que buscar "álex" NO encontraba a "Álex" (en la Práctica 1,
+// con toLowerCase() de JavaScript, sí). Lo descubrimos probando búsquedas con tilde tras pasar a SQL.
+// Con db.function() registramos una función de JavaScript que se puede llamar DENTRO del SQL:
+//   WHERE unicode_lower(player_name) LIKE ?
+// deterministic: true = misma entrada, misma salida (SQLite puede optimizar). null se queda en null.
+db.function('unicode_lower', { deterministic: true }, (text) => (text === null ? null : String(text).toLowerCase()));
+
 // (No activamos journal_mode = WAL a propósito: el proyecto vive en OneDrive y los archivos -wal/-shm
 //  que crea WAL dan problemas de sincronización. El modo por defecto usa un archivo -journal temporal.)
 

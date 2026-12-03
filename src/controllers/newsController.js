@@ -1,6 +1,6 @@
 // newsController.js — lógica de /api/news.
 // Publican los players y el admin. Editar o borrar: solo el autor de la noticia o el admin.
-const store = require('../data/store');
+const models = require('../models');   // [P2] antes: require('../data/store') (arrays en memoria)
 const { validateNews } = require('../validators/newsValidator');
 const { toId, notFound, forbidden, validationError, parseLimitQuery, parseSort } = require('../utils');
 
@@ -16,7 +16,7 @@ const mapNews = (r) => ({
 
 function findOr404(rawId) {
     const id = toId(rawId);
-    const row = id && store.news.findById(id);
+    const row = id && models.news.findById(id);
     if (!row) throw notFound('News not found');
     return row;
 }
@@ -36,7 +36,7 @@ function requireAuthorOrAdmin(req, row) {
 function listNews(req, res) {
     const sort = parseSort(req.query.sort, SORTS, '-createdAt');
     const limit = parseLimitQuery(req.query.limit, 50);
-    res.json(store.news.list({ sort, limit }).map(mapNews));
+    res.json(models.news.list({ sort, limit }).map(mapNews));
 }
 
 // GET /api/news/:id
@@ -46,23 +46,23 @@ function getNews(req, res) {
 
 // POST /api/news
 function createNews(req, res) {
-    const id = store.news.create(validateBody(req.body), req.user.userId);
-    res.status(201).location(`/api/news/${id}`).json(mapNews(store.news.findById(id)));
+    const id = models.news.create(validateBody(req.body), req.user.userId);
+    res.status(201).location(`/api/news/${id}`).json(mapNews(models.news.findById(id)));
 }
 
 // PUT /api/news/:id
 function replaceNews(req, res) {
     const current = findOr404(req.params.id);
     requireAuthorOrAdmin(req, current);
-    store.news.replace(current.news_id, validateBody(req.body));
-    res.json(mapNews(store.news.findById(current.news_id)));
+    models.news.replace(current.news_id, validateBody(req.body));
+    res.json(mapNews(models.news.findById(current.news_id)));
 }
 
 // DELETE /api/news/:id
 function deleteNews(req, res) {
     const current = findOr404(req.params.id);
     requireAuthorOrAdmin(req, current);
-    store.news.remove(current.news_id);
+    models.news.remove(current.news_id);
     res.status(204).end();
 }
 

@@ -3,6 +3,16 @@
 // Sin librerías: node:assert + fetch (Node 18+).
 const assert = require('node:assert/strict');
 process.env.NODE_ENV = 'test';          // el logger no imprime durante los tests
+
+// [P2] Los tests usan una BD NUEVA EN MEMORIA (':memory:'): cada "npm test" empieza con los mismos datos
+// (migraciones + seed.sql) y nunca toca app.db, la base de datos con la que trabajas en el navegador.
+// Va ANTES de require('../src/app'), porque los modelos necesitan que las tablas ya existan.
+process.env.DATABASE_FILE = ':memory:';
+const db = require('../src/db/connection');
+const { migrate, seed } = require('../src/db/migrate');
+migrate(db);
+seed(db);
+
 const app = require('../src/app');
 
 let base, adminToken, playerToken, passed = 0;
@@ -163,6 +173,50 @@ async function run() {
     await test('visitor only sees public sessions', async () => {
         const r = await call('GET', '/api/training-sessions');
         assert.ok(r.json.every((s) => s.isPublic));
+    });
+
+    // [P2] Comportamiento que ahora depende de la base de datos (restricciones, ON DELETE, SQL seguro).
+    console.log('\nDatabase (Practice 2)');
+    await test('search with LIKE wildcards is literal: ?search=% -> []', async () => {
+        const r = await call('GET', '/api/players?search=%25');          // %25 = "%" codificado en la URL
+        assert.equal(r.status, 200); assert.deepEqual(r.json, []);
+    });
+    await test('search ignores case also with accents: ÁLEX -> Álex', async () => {
+        const r = await call('GET', `/api/players?search=${encodeURIComponent('ÁLEX')}`);
+        assert.deepEqual(r.json.map((p) => p.name), ['Álex']);
+    });
+    await test('SQL injection attempt in search is just text -> 200 []', async () => {
+        const r = await call('GET', `/api/players?search=${encodeURIComponent("' OR 1=1 --")}`);
+        assert.equal(r.status, 200); assert.deepEqual(r.json, []);
+    });
+    await test('repeated shirt number in the same team -> 409', async () => {
+        const r = await call('POST', '/api/players', { token: adminToken, body: { ...validPlayer(), shirtNumber: 9 } });   // el 9 es Capi
+        assert.equal(r.status, 409); assert.match(r.json.error, /Shirt number 9/);
+    });
+    await test('PUT keeping your own shirt number -> 200', async () => {
+        const capi = (await call('GET', '/api/players/13')).json;
+        const { id, age, teamName, ...body } = capi;
+        assert.equal((await call('PUT', '/api/players/13', { token: adminToken, body })).status, 200);
+    });
+    await test('ON DELETE RESTRICT: player with a user account (Capi) -> 409', async () => {
+        assert.equal((await call('DELETE', '/api/players/13', { token: adminToken })).status, 409);
+    });
+    await test('ON DELETE CASCADE: deleting Mateo removes his attendances and call-up', async () => {
+        assert.ok((await call('GET', '/api/attendances?playerId=17', { token: adminToken })).json.length > 0);
+        assert.equal((await call('DELETE', '/api/players/17', { token: adminToken })).status, 204);
+        assert.deepEqual((await call('GET', '/api/attendances?playerId=17', { token: adminToken })).json, []);
+        const callup = (await call('GET', '/api/matches/13/callup', { token: adminToken })).json;
+        assert.ok(!callup.some((p) => p.playerId === 17));
+    });
+    await test('new session creates a pending attendance for every squad player (transaction)', async () => {
+        const s = await call('POST', '/api/training-sessions', { token: adminToken, body: { date: '2030-06-01', startTime: '10:00', location: 'Ganapanes', type: 'physical', notes: null, isPublic: false } });
+        const list = (await call('GET', `/api/attendances?sessionId=${s.json.id}`, { token: adminToken })).json;
+        const squad = (await call('GET', '/api/players')).json.filter((p) => p.teamId === 1);
+        assert.equal(list.length, squad.length); assert.ok(list.every((a) => a.status === 'pending'));
+    });
+    await test('standings computed in SQL: CUNEF FC first with 14 points', async () => {
+        const r = await call('GET', '/api/standings');
+        assert.equal(r.json[0].team, 'CUNEF FC'); assert.equal(r.json[0].points, 14); assert.equal(r.json.length, 7);
     });
 
     console.log('\nFallbacks');

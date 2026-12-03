@@ -1,6 +1,6 @@
 // authController.js — POST /api/auth/login: comprueba email y contraseña y devuelve un token JWT.
 const bcrypt = require('bcryptjs');
-const store = require('../data/store');
+const models = require('../models');   // [P2] antes: require('../data/store') (arrays en memoria)
 const { signToken } = require('../middleware/auth');
 const { validateLogin } = require('../validators/userValidator');
 const { HttpError, validationError } = require('../utils');
@@ -13,7 +13,7 @@ function login(req, res) {
     const { valid, errors, data } = validateLogin(req.body);
     if (!valid) throw validationError(errors);
 
-    const user = store.users.findByEmail(data.email);
+    const user = models.users.findByEmail(data.email);
     const ok = bcrypt.compareSync(data.password, user ? user.password_hash : DUMMY_HASH);
     if (!user || !ok) throw new HttpError(401, 'Incorrect email or password');
 

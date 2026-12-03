@@ -6,14 +6,18 @@ Web del club de fútbol de CUNEF: una API REST en Express y las páginas en HTML
 sin frameworks, servidas por el mismo servidor.
 
 ## Run it
-Requires Node 18+. Nothing else.
+Requires Node 20.6+ (por `--env-file`). Nothing else: SQLite viene dentro de `better-sqlite3`.
 
     npm install
-    npm start          -> open http://localhost:3000
+    copy .env.example .env      (PowerShell: Copy-Item .env.example .env) y cambia JWT_SECRET
+    npm run db:reset            crea app.db con migrations/ + seed.sql
+    npm start                   -> open http://localhost:3000
 
-Otros scripts: `npm test` (prueba de humo de toda la API) y `npm run dev` (reinicia el servidor al guardar).
+Otros scripts: `npm run db:migrate` (aplica solo las migraciones pendientes, sin borrar datos),
+`npm test` (prueba de humo de toda la API sobre una BD en memoria) y `npm run dev` (reinicia el servidor al guardar).
 
-Los datos viven **en memoria** (`src/data/seed.js`): al reiniciar el servidor vuelven a los de ejemplo.
+Los datos viven en **SQLite** (`app.db`, que no se sube a git): sobreviven a los reinicios.
+`npm run db:reset` vuelve a dejarlos como los de ejemplo.
 
 Usuarios de ejemplo (contraseña `cunef2026`, solo para desarrollo):
 
@@ -269,17 +273,21 @@ porque son recursos.
   El servidor es quien tiene todos los datos: el navegador solo descarga lo que cumple el filtro (menos datos si la lista
   crece) y la misma búsqueda sirve igual para la web, Postman o cualquier otro cliente. Además, la validación
   de los filtros está en un solo sitio, y si mañana hay base de datos el filtro pasa a ser un `WHERE` sin tocar el frontend.
-- **Capas.** `routes/` (URL + permiso) → `controllers/` (validar, reglas, mapear a JSON) → `data/store.js` → `data/models/` → `data/seed.js`.
-  Los controladores **solo** hablan con `store.js`. Para pasar a una base de datos real (carpeta `futuro-bd/`, todavía sin usar)
-  solo cambian los archivos de `data/models/`.
+- **Capas.** `routes/` (URL + permiso) → `controllers/` (validar, reglas, mapear a JSON) → `models/` (SQL) → `db/connection.js` → SQLite.
+  Solo los modelos ejecutan SQL, y siempre con placeholders `?`. `models/index.js` entrega la única conexión
+  a cada modelo. Al pasar de los arrays de la Práctica 1 a SQLite, los controladores conservaron los mismos métodos.
+- **Esquema.** `migrations/001_init.sql` (recursos) y `002_add_users.sql` (usuarios + autor de noticias y sesiones).
+  Las restricciones repiten las de los validadores; cada clave foránea tiene un `ON DELETE` razonado en el propio archivo.
+  Los errores de la BD que se escapen a los controladores (`UNIQUE`, `RESTRICT`) se responden con **409**.
 - **Autenticación (opcional en la práctica).** La conservamos de los labs: leer es público y escribir exige el token,
   con el rol comprobado siempre en el token firmado y nunca en el body. Por eso la colección de Postman empieza haciendo login.
 - **PUT = sustitución completa.** Por eso se validan todos los campos. Los antiguos `PATCH` (estadísticas, convocatoria publicada…)
   ahora son un `PUT` del recurso entero, y publicar una convocatoria es un `PUT /api/matches/:id` con `callupPublished: true`.
 - **409 Conflict** cuando la petición es válida pero choca con el estado actual: borrar CUNEF FC o un equipo con partidos,
   repetir una asistencia, publicar una convocatoria sin 11 titulares o cambiar una asistencia de una sesión que ya empezó.
-- **Borrado en cascada:** borrar un jugador borra sus asistencias y convocatorias, borrar una sesión borra sus asistencias
-  y borrar un partido borra su convocatoria.
+- **Borrado en cascada** (`ON DELETE CASCADE` en la BD): borrar un jugador borra sus asistencias y convocatorias,
+  borrar una sesión borra sus asistencias y borrar un partido borra su convocatoria. Un jugador con cuenta de usuario
+  no se puede borrar (`RESTRICT` → 409).
 
 ## AI
 See AI/ai-report.docx.

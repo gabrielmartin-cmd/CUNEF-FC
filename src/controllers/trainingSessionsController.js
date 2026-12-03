@@ -1,6 +1,6 @@
 // trainingSessionsController.js — lógica de /api/training-sessions.
 // Visitantes y fans solo ven las sesiones públicas; players y admin las ven todas.
-const store = require('../data/store');
+const models = require('../models');   // [P2] antes: require('../data/store') (arrays en memoria)
 const { validateTrainingSession, TYPES } = require('../validators/trainingSessionValidator');
 const {
     toId, notFound, badRequest, validationError, todayStr,
@@ -24,7 +24,7 @@ const canSeePrivate = (req) => ['player', 'admin'].includes(req.user?.role);
 
 function findOr404(req) {
     const id = toId(req.params.id);
-    const row = id && store.trainingSessions.findById(id);
+    const row = id && models.trainingSessions.findById(id);
     // Una sesión privada "no existe" para quien no puede verla.
     if (!row || (row.is_public !== 1 && !canSeePrivate(req))) throw notFound('Session not found');
     return row;
@@ -48,7 +48,7 @@ function listSessions(req, res) {
         sort: parseSort(req.query.sort, SORTS, 'date'),
         limit: parseLimitQuery(req.query.limit)
     };
-    res.json(store.trainingSessions.list(filters).map(mapSession));
+    res.json(models.trainingSessions.list(filters).map(mapSession));
 }
 
 // GET /api/training-sessions/:id
@@ -62,21 +62,21 @@ function createSession(req, res) {
     if (data.date && data.date < todayStr()) errors.push({ field: 'date', message: 'date cannot be in the past' });
     if (!valid || errors.length) throw validationError(errors);
 
-    const id = store.trainingSessions.create(data, req.user.userId);
-    res.status(201).location(`/api/training-sessions/${id}`).json(mapSession(store.trainingSessions.findById(id)));
+    const id = models.trainingSessions.create(data, req.user.userId);
+    res.status(201).location(`/api/training-sessions/${id}`).json(mapSession(models.trainingSessions.findById(id)));
 }
 
 // PUT /api/training-sessions/:id   (el admin puede corregir también sesiones pasadas)
 function replaceSession(req, res) {
     const current = findOr404(req);
-    store.trainingSessions.replace(current.session_id, validateBody(req.body));
-    res.json(mapSession(store.trainingSessions.findById(current.session_id)));
+    models.trainingSessions.replace(current.session_id, validateBody(req.body));
+    res.json(mapSession(models.trainingSessions.findById(current.session_id)));
 }
 
 // DELETE /api/training-sessions/:id   (borra también sus asistencias)
 function deleteSession(req, res) {
     const current = findOr404(req);
-    store.trainingSessions.remove(current.session_id);
+    models.trainingSessions.remove(current.session_id);
     res.status(204).end();
 }
 
