@@ -1,4 +1,4 @@
-// userValidator.js — registro (POST /api/users) y login (POST /api/auth/login).
+// userValidator.js — registro (POST /api/auth/signup) y login (POST /api/auth/login).   [P2] antes el registro era /api/users
 // No es uno de los 6 recursos con CRUD: solo da soporte al login.
 const { createValidator } = require('./rules');
 

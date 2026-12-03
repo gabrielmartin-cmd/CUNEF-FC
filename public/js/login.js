@@ -1,6 +1,6 @@
 /* login.js — Login / Sign up.
    POST /api/auth/login  -> { token, user }   (el token se guarda en localStorage, ver api.js)
-   POST /api/users       -> crea siempre un "fan" (no se envía ningún rol) */
+   POST /api/auth/signup -> crea siempre un "fan" y devuelve { token, user }   [P2] antes POST /api/users */
 (function () {
     'use strict';
 
@@ -55,8 +55,10 @@
         submitForm(signupForm, {
             extraCheck: extra,
             request: async () => {
-                await apiRequest('POST', '/api/users', { name: f.name.value.trim(), email: f.email.value.trim(), password: f.password.value });
-                await signIn(f.email.value.trim(), f.password.value);     // tras crear la cuenta, entra directamente
+                // [P2] /api/auth/signup ya devuelve { token, user }: no hace falta un segundo login.
+                const { token, user } = await apiRequest('POST', '/api/auth/signup', { name: f.name.value.trim(), email: f.email.value.trim(), password: f.password.value });
+                auth.save(token, user);
+                location.href = 'index.html';
             },
             onSuccess: () => {}
         });

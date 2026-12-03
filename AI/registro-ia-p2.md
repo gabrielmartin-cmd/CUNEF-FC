@@ -144,3 +144,43 @@ error y la tabla de su 1ª sentencia NO existe (ROLLBACK correcto); `foreign_key
 no cambió) + 9 tests nuevos de BD (comodines de LIKE, intento de inyección SQL, tildes, dorsal 409, RESTRICT 409,
 CASCADE, transacción de la sesión, clasificación) → **37/37**. Arranque real con `npm start` y petición a `/stats`.
 - **Evidencia:** _(captura de `npm test` con 37 passed y de Postman con /api/players/stats)_
+
+---
+
+## Parte B — Autenticación (Claude Code, sesión 1)
+
+**Punto de partida:** ya teníamos JWT + bcryptjs + roles (fan / player / admin) desde los labs de la P1. Le pedimos a la IA
+que revisara lo que había frente al enunciado en vez de rehacerlo.
+
+**Opciones exploradas con la IA y qué elegimos:**
+
+| Pregunta | Opciones que planteó la IA | Qué elegimos y por qué |
+|---|---|---|
+| ¿JWT o sesión? | Sesión con cookie (el servidor guarda la sesión; hay que protegerse de CSRF) vs JWT firmado (el servidor no guarda nada) | **JWT**: ya lo teníamos, funciona igual en React, Postman y los tests (una cabecera) y no necesita otra tabla |
+| ¿Dónde guardar el token? | `localStorage` (simple, legible por JS → riesgo XSS) vs cookie `httpOnly` (JS no la lee, pero vuelve el problema de CSRF y es más complejo con el proxy de Vite) | **localStorage** + no pintar nunca HTML del usuario (React escapa el texto) + caducidad de 8 h |
+| Hash de contraseñas | `bcrypt` (nativo, hay que compilar) vs `bcryptjs` (mismo algoritmo en JS puro) vs `crypto.scrypt` de Node | **bcryptjs**, 10 rondas: es el bcrypt que pide el enunciado y no da problemas de compilación en Windows |
+| 401 vs 403 | 401 = no autenticado (sin token, token falso o caducado); 403 = autenticado pero sin permiso | Ya lo cumplíamos. Añadimos tests de los dos casos |
+
+**Qué encontró la revisión (lo que NO cumplía):**
+1. **Secreto en el código:** `config.js` tenía `JWT_SECRET: process.env.JWT_SECRET || 'dev-only-secret-change-me'`. Como el
+   repo es público, cualquiera podía firmar un token `{ role: 'admin' }` válido. → Sin valor por defecto: el servidor no
+   arranca si falta, es `change-me` o tiene < 32 caracteres. **Test:** un token firmado con el secreto antiguo → 401.
+2. El registro estaba en `POST /api/users` y el enunciado lo pide en `routes/auth.js`. → `POST /api/auth/signup`, que
+   además devuelve ya el token (antes la web hacía dos peticiones: registro + login).
+3. Faltaba un "¿quién soy?" para que React recupere la sesión al recargar. → `GET /api/auth/me` (lee la BD, así una
+   cuenta borrada deja de valer aunque su token no haya caducado).
+4. README sin justificar el enfoque → sección "Autenticación" en Design decisions.
+5. Postman solo tenía login → peticiones 12–15: signup (guarda `fanToken`), `/auth/me` (200), crear jugador sin token (401)
+   y como fan (403).
+
+**Problemas durante la implementación:**
+- Al simular Postman salió 404 en `/auth/me`: había un servidor ANTIGUO (el de la P1, arrancado antes de empezar) ocupando
+  el puerto 3000, y el nuevo no pudo arrancar. Lo vimos mirando qué proceso escuchaba en el puerto. → Prueba en el puerto 3999.
+- El script que añadía las peticiones reformateaba toda la colección (diff de 90 líneas que no habíamos tocado).
+  → Se deshizo y se insertaron las peticiones como texto: el diff queda en 2 líneas cambiadas + las añadidas.
+
+**Verificación:** `npm test` → **45/45** (8 tests nuevos de auth: contraseña mal = mismo mensaje que email desconocido,
+signup siempre fan aunque pida admin, email repetido con otras mayúsculas → 409, 400 con todos los campos, login con la
+cuenta nueva, `/me` 200/401, token falsificado → 401, fan → 403, `/api/users` → 404). Arranque con secreto inseguro
+→ error claro. En la BD solo hay hashes `$2a$10$…`.
+- **Evidencia:** _(captura del Runner de Postman con las peticiones 12–15 en verde y del error al arrancar sin JWT_SECRET)_

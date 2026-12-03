@@ -56,8 +56,7 @@ app.use('/api/training-sessions', require('./routes/trainingSessions'));
 app.use('/api/attendances', require('./routes/attendances'));
 // Extra (no son recursos con CRUD): clasificación calculada, login y registro.
 app.use('/api/standings', require('./routes/standings'));
-app.use('/api/auth', require('./routes/auth'));
-app.use('/api/users', require('./routes/users'));
+app.use('/api/auth', require('./routes/auth'));      // [P2] login, signup y me (antes el registro era /api/users)
 
 // ---------- 4. 404 en JSON ----------
 // Si ninguna ruta ni ningún archivo de public/ ha respondido, la ruta no existe.

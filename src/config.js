@@ -2,6 +2,8 @@
 // Cada valor se puede cambiar con una variable de entorno (process.env.X) sin tocar el código.
 // Ejemplo en PowerShell:  $env:PORT = 4000; npm start
 // Si la variable no existe se usa el valor por defecto que va detrás del ||.
+// [P2] Excepto los SECRETOS y la BD (JWT_SECRET, DATABASE_FILE): esos no tienen valor por defecto,
+// tienen que venir del archivo .env (que "npm start" carga con node --env-file=.env).
 
 const path = require('path');
 
@@ -21,10 +23,21 @@ function resolveDatabaseFile(value) {
     return value === ':memory:' ? value : path.resolve(ROOT_DIR, value);
 }
 
-// En producción NO dejamos arrancar con el secreto de ejemplo: cualquiera que lo conozca
-// (está en GitHub) podría fabricar tokens falsos y hacerse pasar por admin.
-if (isProd && !process.env.JWT_SECRET) {
-    throw new Error('Define JWT_SECRET antes de arrancar en producción.');
+// [P2] El secreto JWT viene SOLO del .env (regla del enunciado: "never from the code").
+// En la Práctica 1 había aquí un valor por defecto ('dev-only-secret-change-me'): como el código está en
+// GitHub, cualquiera que lo leyera podía firmar un token { role: 'admin' } válido para NUESTRO servidor.
+// Ahora, si falta, es el de ejemplo de .env.example o es demasiado corto, el servidor NO arranca.
+const EXAMPLE_SECRET = 'change-me';
+const MIN_SECRET_LENGTH = 32;
+function readJwtSecret() {
+    const secret = process.env.JWT_SECRET;
+    if (!secret || secret === EXAMPLE_SECRET || secret.length < MIN_SECRET_LENGTH) {
+        throw new Error(
+            `JWT_SECRET falta en .env o no es seguro (mínimo ${MIN_SECRET_LENGTH} caracteres, distinto de "${EXAMPLE_SECRET}").\n` +
+            `Genera uno con:  node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`
+        );
+    }
+    return secret;
 }
 
 module.exports = {
@@ -35,7 +48,8 @@ module.exports = {
     get DATABASE_FILE() { return resolveDatabaseFile(process.env.DATABASE_FILE); },
     // Clave secreta con la que el servidor FIRMA los tokens de sesión (ver middleware/auth.js).
     // Solo la conoce el servidor; por eso nadie puede modificar un token sin que se note.
-    JWT_SECRET: process.env.JWT_SECRET || 'dev-only-secret-change-me',
+    // [P2] Getter (como DATABASE_FILE): se comprueba al usarlo, así "npm run db:reset" no lo necesita.
+    get JWT_SECRET() { return readJwtSecret(); },
     // Cuánto dura una sesión: pasadas 8 horas el token deja de valer y hay que volver a hacer login.
     JWT_EXPIRES_IN: '8h',
     OWN_TEAM_ID: Number(process.env.OWN_TEAM_ID) || 1,   // "nuestro club" (Home, plantilla, convocatorias)

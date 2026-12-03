@@ -27,7 +27,7 @@ Usuarios de ejemplo (contraseña `cunef2026`, solo para desarrollo):
 | `capi@cunef.edu`, `gabo@cunef.edu` | player | publicar noticias y editar las suyas, confirmar su asistencia |
 | `fan@cunef.edu` | fan | solo leer (igual que un visitante sin login) |
 
-Leer es público. Para escribir hace falta el token que devuelve `POST /api/auth/login`, en la cabecera
+Leer es público. Para escribir hace falta el token que devuelven `POST /api/auth/login` y `POST /api/auth/signup`, en la cabecera
 `Authorization: Bearer <token>`. Sin token se responde **401**, y con un rol que no tiene permiso, **403**.
 
 ## Resources
@@ -129,8 +129,9 @@ Filtros y endpoints extra:
 | GET | /api/matches/:id/callup | | 200 | 404 |
 | PUT | /api/matches/:id/callup | | 200 | 400, 401, 403, 404, 409 |
 | GET | /api/standings | | 200 | |
-| POST | /api/auth/login | | 200 | 400, 401 |
-| POST | /api/users | | 201 | 400, 409 |
+| POST | /api/auth/login | | 200 `{ token, user }` | 400, 401 |
+| POST | /api/auth/signup | | 201 `{ token, user }` | 400, 409 |
+| GET | /api/auth/me | (token) | 200 `{ user }` | 401 |
 | * | anything else | | | 404 (JSON) |
 
 Formato de los errores:
@@ -226,7 +227,8 @@ Formato de los errores:
 
 ### Examples — extra endpoints
 `POST /api/auth/login` `{ "email": "admin@cunef.edu", "password": "cunef2026" }` → **200** `{ "token": "eyJ…", "user": { "id": 1, "name": "Admin CUNEF FC", "role": "admin", … } }` (401 if wrong)
-`POST /api/users` `{ "name": "Ana", "email": "ana@mail.com", "password": "12345678" }` → **201** (always creates a `fan`; 409 if the email exists)
+`POST /api/auth/signup` `{ "name": "Ana", "email": "ana@mail.com", "password": "12345678" }` → **201** `{ "token": "eyJ…", "user": { "id": 5, "role": "fan", … } }` (always a `fan`, even if the body sends `"role": "admin"`; 409 if the email exists, in any case)
+`GET /api/auth/me` with `Authorization: Bearer <token>` → **200** `{ "user": { "id": 5, "name": "Ana", "email": "ana@mail.com", "role": "fan", "playerId": null } }` · without token → **401**
 `GET /api/standings` → **200** `[ { "position": 1, "teamId": 1, "team": "CUNEF FC", "played": 6, "won": 4, "drawn": 2, "lost": 0, "goalsFor": 14, "goalsAgainst": 6, "goalDifference": 8, "points": 14 }, … ]`
 `GET /api/nope` → **404** `{ "error": "Route not found: GET /api/nope" }`
 
@@ -237,6 +239,9 @@ Formato de los errores:
    - La petición **0** hace login como admin y guarda el `token`. Todas las demás lo envían como `Bearer {{token}}`.
    - Las peticiones **1–5** son el CRUD completo de `players`: la 2 crea un jugador y guarda su `id` en `{{playerId}}`, y las 3, 4 y 5 lo usan.
    - Las peticiones **6–11** prueban el 404 tras borrar, un POST inválido (400 con todos los errores), el filtro, un filtro inválido (400), `/stats` y una ruta desconocida.
+   - Las peticiones **12–15** son la autenticación (Parte B): la 12 registra un fan nuevo (email distinto en cada ejecución)
+     y guarda su token en `{{fanToken}}`; la 13 es una petición protegida (`/auth/me`, 200); la 14 intenta crear un
+     jugador **sin token** (401) y la 15 **como fan** (403).
 
    Cada petición tiene tests (pestaña *Tests*) que comprueban el código de estado.
 
@@ -252,7 +257,7 @@ y errores junto a cada campo) y por último su propio script.
 | `Season.html` | `js/season.js` | `GET /api/matches?status=…`, `POST`/`PUT`/`DELETE /api/matches`, `GET`/`PUT /api/matches/:id/callup`, `GET`/`POST`/`PUT`/`DELETE /api/teams`, `GET /api/standings` |
 | `News.html` | `js/news.js` | `GET /api/news`, `POST`/`PUT`/`DELETE /api/news` (player/admin) |
 | `training.html` | `js/training.js` | `GET /api/training-sessions?from=&to=&type=`, `POST`/`PUT`/`DELETE /api/training-sessions`, `GET`/`POST`/`PUT`/`DELETE /api/attendances` |
-| `login.html` | `js/login.js` | `POST /api/auth/login`, `POST /api/users` |
+| `login.html` | `js/login.js` | `POST /api/auth/login`, `POST /api/auth/signup` |
 
 Las listas fijas de los `<select>` (posiciones, tipo de entrenamiento y estados de asistencia) usan exactamente
 los valores de los validadores. Las listas de **equipos** y **jugadores** de los formularios sí vienen de la API,
@@ -279,8 +284,27 @@ porque son recursos.
 - **Esquema.** `migrations/001_init.sql` (recursos) y `002_add_users.sql` (usuarios + autor de noticias y sesiones).
   Las restricciones repiten las de los validadores; cada clave foránea tiene un `ON DELETE` razonado en el propio archivo.
   Los errores de la BD que se escapen a los controladores (`UNIQUE`, `RESTRICT`) se responden con **409**.
-- **Autenticación (opcional en la práctica).** La conservamos de los labs: leer es público y escribir exige el token,
-  con el rol comprobado siempre en el token firmado y nunca en el body. Por eso la colección de Postman empieza haciendo login.
+- **Autenticación: JWT en la cabecera `Authorization` (Parte B).**
+  - **Por qué JWT y no una cookie de sesión.** Con una sesión, el servidor tiene que guardar quién está conectado
+    (otra tabla o memoria) y la cookie obliga a protegerse de CSRF. Con un JWT el servidor no guarda nada: el token
+    lleva `{ userId, role, playerId }` **firmado** con `JWT_SECRET`, y cualquier cambio en él rompe la firma (401).
+    Además funciona igual desde React, Postman y los tests (basta una cabecera), y encaja con lo visto en los labs.
+  - **Dónde se guarda el token.** En el navegador, en `localStorage`, y `api.js` lo envía como `Authorization: Bearer <token>`.
+    El riesgo es que un script inyectado (XSS) podría leerlo. Lo mitigamos porque nunca pintamos HTML del usuario:
+    React escapa el texto, y antes usábamos `textContent`. Además, el token caduca a las 8 h.
+  - **Contraseñas.** Solo se guarda su hash **bcrypt** (10 rondas, con sal aleatoria), nunca el texto. Usamos `bcryptjs`:
+    el mismo algoritmo que `bcrypt`, pero escrito en JavaScript, sin compilar nada en Windows. El login responde igual
+    (y tarda lo mismo) si el email no existe o si la contraseña está mal, para no revelar qué emails están registrados.
+  - **401 vs 403.** **401** = no sabemos quién eres (sin token, token falso o caducado). **403** = sabemos quién eres,
+    pero tu rol no puede hacerlo (un fan creando un jugador, un player editando la noticia de otro).
+  - **Reglas de autorización.** Leer es público. Crear, editar y borrar jugadores, equipos, partidos y sesiones: solo `admin`.
+    Noticias: las publican `player` y `admin`, y solo **el autor** o el admin las editan o borran. El autor sale del token,
+    nunca del body. Asistencias: cada player ve y cambia solo las suyas.
+  - **El secreto sale del `.env`.** En la Práctica 1, `config.js` tenía un secreto por defecto escrito en el código, y quien
+    lo leyera en GitHub podía firmar un token de admin válido. Ahora el servidor no arranca si `JWT_SECRET` falta, es
+    `change-me` o tiene menos de 32 caracteres. Un test comprueba que un token firmado con el secreto antiguo da 401.
+  - **El registro** (`/api/auth/signup`) siempre crea un `fan`: el rol nunca lo elige el cliente. Los roles `player`
+    y `admin` se asignan en la base de datos (ver `seed.sql`).
 - **PUT = sustitución completa.** Por eso se validan todos los campos. Los antiguos `PATCH` (estadísticas, convocatoria publicada…)
   ahora son un `PUT` del recurso entero, y publicar una convocatoria es un `PUT /api/matches/:id` con `callupPublished: true`.
 - **409 Conflict** cuando la petición es válida pero choca con el estado actual: borrar CUNEF FC o un equipo con partidos,

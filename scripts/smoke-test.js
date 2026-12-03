@@ -8,6 +8,8 @@ process.env.NODE_ENV = 'test';          // el logger no imprime durante los test
 // (migraciones + seed.sql) y nunca toca app.db, la base de datos con la que trabajas en el navegador.
 // Va ANTES de require('../src/app'), porque los modelos necesitan que las tablas ya existan.
 process.env.DATABASE_FILE = ':memory:';
+// [P2 · Parte B] Ya no hay secreto por defecto en el código: el test genera uno aleatorio para esta ejecución.
+process.env.JWT_SECRET = require('node:crypto').randomBytes(48).toString('hex');
 const db = require('../src/db/connection');
 const { migrate, seed } = require('../src/db/migrate');
 migrate(db);
@@ -54,6 +56,46 @@ async function run() {
     await test('login with bad body -> 400 errors[]', async () => {
         const r = await call('POST', '/api/auth/login', { body: {} });
         assert.equal(r.status, 400); assert.deepEqual(fields(r), ['email', 'password']);
+    });
+
+    // [P2 · Parte B] Registro, "¿quién soy?" y el contrato 401 / 403.
+    let fanToken;
+    await test('login with wrong password -> 401 (same message as unknown email)', async () => {
+        const wrong = await call('POST', '/api/auth/login', { body: { email: 'admin@cunef.edu', password: 'wrong-pass' } });
+        const unknown = await call('POST', '/api/auth/login', { body: { email: 'nobody@cunef.edu', password: 'wrong-pass' } });
+        assert.equal(wrong.status, 401); assert.equal(wrong.json.error, unknown.json.error);
+    });
+    await test('signup -> 201 { token, user } always as fan, even if it asks for admin', async () => {
+        const r = await call('POST', '/api/auth/signup', { body: { name: 'Ana', email: 'ana@mail.com', password: '12345678', role: 'admin' } });
+        assert.equal(r.status, 201); assert.ok(r.json.token);
+        assert.equal(r.json.user.role, 'fan'); assert.equal(r.json.user.password_hash, undefined);
+        fanToken = r.json.token;
+    });
+    await test('signup with an existing email (other case) -> 409', async () => {
+        const r = await call('POST', '/api/auth/signup', { body: { name: 'Ana 2', email: 'ANA@mail.com', password: '12345678' } });
+        assert.equal(r.status, 409);
+    });
+    await test('signup invalid -> 400 with every field', async () => {
+        const r = await call('POST', '/api/auth/signup', { body: { email: 'not-an-email', password: '123' } });
+        assert.equal(r.status, 400); assert.deepEqual(fields(r), ['email', 'name', 'password']);
+    });
+    await test('the new account can log in (password stored as a bcrypt hash)', async () => {
+        const r = await call('POST', '/api/auth/login', { body: { email: 'ana@mail.com', password: '12345678' } });
+        assert.equal(r.status, 200);
+    });
+    await test('GET /api/auth/me with token -> 200, without -> 401, forged token -> 401', async () => {
+        const r = await call('GET', '/api/auth/me', { token: fanToken });
+        assert.equal(r.status, 200); assert.equal(r.json.user.email, 'ana@mail.com');
+        assert.equal((await call('GET', '/api/auth/me')).status, 401);
+        // Token firmado con OTRO secreto que dice ser admin: la firma no cuadra -> 401.
+        const forged = require('jsonwebtoken').sign({ userId: 1, role: 'admin' }, 'dev-only-secret-change-me');
+        assert.equal((await call('GET', '/api/auth/me', { token: forged })).status, 401);
+    });
+    await test('fan tries to create a player -> 403 (authenticated but not allowed)', async () => {
+        assert.equal((await call('POST', '/api/players', { body: validPlayer(), token: fanToken })).status, 403);
+    });
+    await test('old POST /api/users no longer exists -> 404', async () => {
+        assert.equal((await call('POST', '/api/users', { body: {} })).status, 404);
     });
 
     console.log('\nPlayers (main resource)');

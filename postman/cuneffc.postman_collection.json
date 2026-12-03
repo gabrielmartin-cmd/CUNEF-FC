@@ -1,7 +1,7 @@
 {
   "info": {
     "_postman_id": "6f1c2a8e-3b7d-4c55-9a1e-0c0ef0fc0001",
-    "name": "CUNEF FC — Practice 1",
+    "name": "CUNEF FC — Practice 2",
     "description": "Run in order against a freshly started server (npm start). The first request logs in as admin and stores the token; every other request sends it as a Bearer token. The CRUD of the main resource (players) creates a player and reuses its id.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
@@ -12,7 +12,9 @@
   "variable": [
     { "key": "baseUrl", "value": "http://localhost:3000/api", "type": "string" },
     { "key": "token", "value": "", "type": "string" },
-    { "key": "playerId", "value": "", "type": "string" }
+    { "key": "playerId", "value": "", "type": "string" },
+    { "key": "fanToken", "value": "", "type": "string" },
+    { "key": "signupEmail", "value": "", "type": "string" }
   ],
   "item": [
     {
@@ -169,6 +171,197 @@
       "request": {
         "method": "GET", "header": [],
         "url": { "raw": "{{baseUrl}}/does-not-exist", "host": ["{{baseUrl}}"], "path": ["does-not-exist"] }
+      }
+    },
+    {
+      "name": "12. Sign up a new fan (saves fanToken)",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('signupEmail', `fan${Date.now()}@mail.com`);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('201 Created', () => pm.response.to.have.status(201));",
+              "pm.test('always a fan, never the role sent in the body', () => pm.expect(pm.response.json().user.role).to.eql('fan'));",
+              "pm.test('no password hash in the response', () => pm.expect(pm.response.json().user).to.not.have.property('password_hash'));",
+              "pm.collectionVariables.set('fanToken', pm.response.json().token);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Postman Fan\",\n  \"email\": \"{{signupEmail}}\",\n  \"password\": \"cunef2026\",\n  \"role\": \"admin\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/auth/signup",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "auth",
+            "signup"
+          ]
+        }
+      }
+    },
+    {
+      "name": "13. Who am I? (protected, fan token) -> 200",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('it is the fan we just created', () => pm.expect(pm.response.json().user.email).to.eql(pm.collectionVariables.get('signupEmail')));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{fanToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/auth/me",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "auth",
+            "me"
+          ]
+        }
+      }
+    },
+    {
+      "name": "14. Create player WITHOUT token -> 401",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('401 Unauthorized: no credentials', () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Auth Test\",\n  \"shirtNumber\": 45,\n  \"position\": \"midfielder\",\n  \"dob\": \"2006-04-10\",\n  \"height\": 178,\n  \"weight\": 70,\n  \"goals\": 0,\n  \"assists\": 0,\n  \"appearances\": 0,\n  \"injured\": false,\n  \"description\": null\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/players",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "players"
+          ]
+        }
+      }
+    },
+    {
+      "name": "15. Create player as a FAN -> 403",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('403 Forbidden: logged in, but a fan may not create players', () => pm.response.to.have.status(403));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{fanToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Auth Test\",\n  \"shirtNumber\": 45,\n  \"position\": \"midfielder\",\n  \"dob\": \"2006-04-10\",\n  \"height\": 178,\n  \"weight\": 70,\n  \"goals\": 0,\n  \"assists\": 0,\n  \"appearances\": 0,\n  \"injured\": false,\n  \"description\": null\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/players",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "players"
+          ]
+        }
       }
     }
   ]
