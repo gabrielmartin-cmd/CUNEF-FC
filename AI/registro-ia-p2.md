@@ -97,3 +97,20 @@ El resto (`connection.js`, `migrate.js`, modelos) se hace en A2/A3.
 - Hallazgo para A3: un borrado bloqueado por `RESTRICT` llega como `SQLITE_CONSTRAINT_TRIGGER`, no como
   `SQLITE_CONSTRAINT_FOREIGNKEY`: hay que tenerlo en cuenta al traducir errores de la BD a 409.
 - **Evidencia:** _(captura de la salida del script de verificación)_
+
+### Paso A2 — conexión y migraciones (Claude Code, sesión 1)
+
+**Qué se hizo:** `src/db/connection.js` (abre la BD una vez, `PRAGMA foreign_keys = ON`), `src/db/migrate.js`
+(tabla `schema_migrations`, aplica solo las pendientes, cada una en una transacción; `--reset` borra el archivo,
+migra y carga `seed.sql`), y `DATABASE_FILE` en `src/config.js` (resuelto desde la raíz del proyecto).
+
+**Decisiones:**
+- `models/index.js` se aplaza al A3: depende de los modelos, que aún no existen.
+- Ruta de la BD relativa a la raíz del proyecto (no a la carpeta desde la que se lanza node).
+- Sin WAL (OneDrive se lleva mal con los archivos `-wal`/`-shm`).
+- `migrate()` y `seed()` se exportan para que los tests monten una BD `:memory:`.
+
+**Cómo lo verificamos:** (1) `db:reset` → aplica 001 y 002 y carga el seed; (2) `db:migrate` otra vez → "No hay
+migraciones pendientes"; (3) una `003` de prueba → solo se aplica la 003; (4) una `004` rota (2ª sentencia falla) →
+error y la tabla de su 1ª sentencia NO existe (ROLLBACK correcto); `foreign_keys` = 1; `npm test` sigue en 28/28.
+- **Evidencia:** _(captura de la salida de `npm run db:reset` y del visor SQLite con las tablas)_
